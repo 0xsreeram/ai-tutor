@@ -12,4 +12,7 @@ const exerciseSchema = new mongoose.Schema({
     language: { type: String, default: 'javascript' }
 }, { timestamps: true });
 
+exerciseSchema.index({ lessonId: 1 });
+exerciseSchema.index({ topic: 1, difficulty: 1 });
+
 module.exports = mongoose.model('Exercise', exerciseSchema);

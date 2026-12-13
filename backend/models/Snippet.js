@@ -10,6 +10,7 @@ const snippetSchema = new mongoose.Schema({
     tags: [String]
 }, { timestamps: true });
 
-snippetSchema.index({ userId: 1 });
+snippetSchema.index({ userId: 1, updatedAt: -1 });
+snippetSchema.index({ isPublic: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Snippet', snippetSchema);

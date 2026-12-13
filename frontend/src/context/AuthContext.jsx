@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import API from '../api/client';
 
 const AuthContext = createContext(null);
@@ -15,7 +15,25 @@ export function AuthProvider({ children }) {
         }
         return null;
     });
-    const [loading] = useState(false);
+    const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('token')));
+
+    useEffect(() => {
+        const token = localStorage.getItem('token');
+        if (!token) return;
+
+        API.get('/auth/me')
+            .then(({ data }) => {
+                const normalized = { ...data, id: data._id || data.id };
+                localStorage.setItem('user', JSON.stringify(normalized));
+                setUser(normalized);
+            })
+            .catch(() => {
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                setUser(null);
+            })
+            .finally(() => setLoading(false));
+    }, []);
 
     const login = async (email, password) => {
         const { data } = await API.post('/auth/login', { email, password });
@@ -33,6 +51,15 @@ export function AuthProvider({ children }) {
         return data;
     };
 
+    const updateUser = useCallback((patch) => {
+        setUser((prev) => {
+            if (!prev) return prev;
+            const updated = { ...prev, ...patch };
+            localStorage.setItem('user', JSON.stringify(updated));
+            return updated;
+        });
+    }, []);
+
     const logout = () => {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
@@ -40,7 +67,7 @@ export function AuthProvider({ children }) {
     };
 
     return (
-        <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+        <AuthContext.Provider value={{ user, loading, login, register, updateUser, logout }}>
             {children}
         </AuthContext.Provider>
     );

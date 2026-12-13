@@ -25,15 +25,30 @@ Always be supportive, patient, and encouraging. If the student is struggling, si
 4. A mini-exercise for practice
 
 Format your response in clean markdown.`;
-        return this.generate(prompt);
+        return this.generate(prompt, { useCache: true });
     }
 
-    async answerQuestion(question, context = '') {
-        const prompt = `Student question: "${question}"
+    async answerQuestion(question, context = '', history = []) {
+        const prompt = context
+            ? `Context: ${context}\n\nStudent question: "${question}"`
+            : question;
+
+        if (Array.isArray(history) && history.length > 0) {
+            return this.chat(history, prompt);
+        }
+
+        const singleTurnPrompt = `Student question: "${question}"
 ${context ? `Context: ${context}` : ''}
 
 Provide a clear, helpful answer. Include code examples if relevant. Be encouraging and supportive.`;
-        return this.generate(prompt);
+        return this.generate(singleTurnPrompt);
+    }
+
+    async streamQuestion(question, context = '', history = [], onToken, signal) {
+        const prompt = context
+            ? `Context: ${context}\n\nStudent question: "${question}"`
+            : question;
+        return this.streamChat(history, prompt, onToken, signal);
     }
 }
 

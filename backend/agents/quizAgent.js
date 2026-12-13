@@ -42,13 +42,16 @@ Return ONLY valid JSON. No extra text.`;
         }
     }
 
-    evaluateAnswers(questions, userAnswers) {
+    evaluateAnswers(questions, userAnswers = []) {
+        if (!Array.isArray(questions) || questions.length === 0) {
+            return { score: 0, correct: 0, total: 0, results: [] };
+        }
         let correct = 0;
         const results = questions.map((q, i) => {
             const isCorrect = userAnswers[i] === q.correctAnswer;
             if (isCorrect) correct++;
             return {
-                questionId: q.id,
+                questionId: q.id ?? i + 1,
                 isCorrect,
                 correctAnswer: q.correctAnswer,
                 userAnswer: userAnswers[i],

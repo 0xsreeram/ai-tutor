@@ -6,7 +6,7 @@ import API from '../api/client';
 import { Settings as SettingsIcon, User, Moon, Sun, Bell, Eye, Save, Loader2 } from 'lucide-react';
 
 export default function Settings() {
-    const { user } = useAuth();
+    const { user, updateUser } = useAuth();
     const { theme, toggleTheme } = useTheme();
     const toast = useToast();
     const [profile, setProfile] = useState({ name: '', bio: '', learningTrack: 'fullstack' });
@@ -24,7 +24,11 @@ export default function Settings() {
 
     const saveProfile = async () => {
         setSaving('profile');
-        try { await API.put('/users/profile', profile); toast.success('Profile updated!'); }
+        try {
+            const { data } = await API.put('/users/profile', profile);
+            updateUser({ name: data.name, bio: data.bio, learningTrack: data.learningTrack });
+            toast.success('Profile updated!');
+        }
         catch { toast.error('Failed to update profile'); }
         setSaving('');
     };

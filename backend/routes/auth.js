@@ -3,16 +3,38 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const auth = require('../middleware/auth');
+const { z, validate } = require('../middleware/validate');
+const { logger } = require('../utils/logger');
 
 const router = express.Router();
 
+const registerSchema = z.object({
+    name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80, 'Name must be at most 80 characters'),
+    email: z.string().trim().email('Invalid email address').toLowerCase(),
+    password: z.string().min(6, 'Password must be at least 6 characters').max(128, 'Password too long'),
+    learningTrack: z.enum(['frontend', 'backend', 'fullstack']).optional().default('fullstack')
+});
+
+const loginSchema = z.object({
+    email: z.string().trim().email('Invalid email address').toLowerCase(),
+    password: z.string().min(1, 'Password is required')
+});
+
+function formatUserPayload(user) {
+    return {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        learningTrack: user.learningTrack,
+        totalXP: user.totalXP || 0,
+        createdAt: user.createdAt
+    };
+}
+
 // POST /api/auth/register
-router.post('/register', async (req, res) => {
+router.post('/register', validate(registerSchema), async (req, res) => {
     try {
         const { name, email, password, learningTrack } = req.body;
-        if (!name || !email || !password) {
-            return res.status(400).json({ error: 'Name, email, and password are required' });
-        }
 
         const existing = await User.findOne({ email });
         if (existing) return res.status(400).json({ error: 'Email already registered' });
@@ -24,28 +46,25 @@ router.post('/register', async (req, res) => {
             name,
             email,
             password: hashedPassword,
-            learningTrack: learningTrack || 'fullstack'
+            learningTrack
         });
 
         const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
 
         res.status(201).json({
             token,
-            user: { id: user._id, name: user.name, email: user.email, learningTrack: user.learningTrack }
+            user: formatUserPayload(user)
         });
     } catch (error) {
-        console.error('Register error:', error);
+        logger.error('register_failed', { error: error.message });
         res.status(500).json({ error: 'Registration failed' });
     }
 });
 
 // POST /api/auth/login
-router.post('/login', async (req, res) => {
+router.post('/login', validate(loginSchema), async (req, res) => {
     try {
         const { email, password } = req.body;
-        if (!email || !password) {
-            return res.status(400).json({ error: 'Email and password are required' });
-        }
 
         const user = await User.findOne({ email });
         if (!user) return res.status(401).json({ error: 'Invalid credentials' });
@@ -57,10 +76,10 @@ router.post('/login', async (req, res) => {
 
         res.json({
             token,
-            user: { id: user._id, name: user.name, email: user.email, learningTrack: user.learningTrack }
+            user: formatUserPayload(user)
         });
     } catch (error) {
-        console.error('Login error:', error);
+        logger.error('login_failed', { error: error.message });
         res.status(500).json({ error: 'Login failed' });
     }
 });
@@ -72,6 +91,7 @@ router.get('/me', auth, async (req, res) => {
         if (!user) return res.status(404).json({ error: 'User not found' });
         res.json(user);
     } catch (error) {
+        logger.error('auth_me_failed', { error: error.message });
         res.status(500).json({ error: 'Failed to fetch user' });
     }
 });

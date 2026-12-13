@@ -62,8 +62,12 @@ class AgentOrchestrator {
         return this.agents.learningPlanner.createPlan(track, level, goals);
     }
 
-    async chat(message, context = '') {
-        return this.agents.tutor.answerQuestion(message, context);
+    async chat(message, context = '', history = []) {
+        return this.agents.tutor.answerQuestion(message, context, history);
+    }
+
+    async streamChat(message, context = '', history = [], onToken, signal) {
+        return this.agents.tutor.streamQuestion(message, context, history, onToken, signal);
     }
 
     // Multi-agent lesson flow

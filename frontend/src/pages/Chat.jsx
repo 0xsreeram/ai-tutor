@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
-import API from '../api/client';
 import ChatMessage from '../components/ChatMessage';
-import { Send, Sparkles, Trash2, Lightbulb } from 'lucide-react';
+import { Send, Sparkles, Trash2, Lightbulb, Square } from 'lucide-react';
 
 const quickPrompts = [
     'Explain closures in JavaScript',
@@ -12,34 +11,133 @@ const quickPrompts = [
     'What is Git branching strategy?'
 ];
 
+const WELCOME_MSG = {
+    role: 'assistant',
+    content: "👋 Hi! I'm your AI coding tutor. Ask me anything about full-stack development — concepts, debugging, code reviews, project ideas, or career advice. I remember our conversation context and stream responses in real time!"
+};
+
 export default function Chat() {
-    const [messages, setMessages] = useState([
-        { role: 'assistant', content: "👋 Hi! I'm your AI coding tutor. Ask me anything about full-stack development — concepts, debugging, code reviews, project ideas, or career advice. Let's learn together!" }
-    ]);
+    const [messages, setMessages] = useState([WELCOME_MSG]);
     const [input, setInput] = useState('');
     const [loading, setLoading] = useState(false);
+    const [aiMode, setAiMode] = useState('');
     const messagesEndRef = useRef(null);
     const inputRef = useRef(null);
+    const abortRef = useRef(null);
 
-    useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, [messages]);
 
-    const sendMessage = async (text) => {
-        const message = text || input.trim();
-        if (!message || loading) return;
-        setInput('');
-        setMessages(prev => [...prev, { role: 'user', content: message }]);
-        setLoading(true);
-        try {
-            const { data } = await API.post('/ai/chat', { message });
-            setMessages(prev => [...prev, { role: 'assistant', content: data.response }]);
-        } catch {
-            setMessages(prev => [...prev, { role: 'assistant', content: '❌ Sorry, I couldn\'t process your request. Please check your API key and try again.' }]);
-        }
+    useEffect(() => () => abortRef.current?.abort(), []);
+
+    const stopStreaming = () => {
+        abortRef.current?.abort();
         setLoading(false);
-        inputRef.current?.focus();
     };
 
-    const handleKeyDown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } };
+    const sendMessage = async (text) => {
+        const message = (text ?? input).trim();
+        if (!message || loading) return;
+
+        setInput('');
+        const historyPayload = messages
+            .slice(1)
+            .slice(-10)
+            .map((m) => ({ role: m.role, content: m.content }));
+
+        setMessages((prev) => [
+            ...prev,
+            { role: 'user', content: message },
+            { role: 'assistant', content: '', isStreaming: true }
+        ]);
+        setLoading(true);
+
+        const controller = new AbortController();
+        abortRef.current = controller;
+
+        try {
+            const token = localStorage.getItem('token');
+            const res = await fetch('/api/ai/chat/stream', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { Authorization: `Bearer ${token}` } : {})
+                },
+                body: JSON.stringify({ message, history: historyPayload }),
+                signal: controller.signal
+            });
+
+            if (!res.ok || !res.body) {
+                throw new Error('Streaming request failed');
+            }
+
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+
+                buffer += decoder.decode(value, { stream: true });
+                const frames = buffer.split('\n\n');
+                buffer = frames.pop() || '';
+
+                for (const frame of frames) {
+                    const line = frame.split('\n').find((l) => l.startsWith('data:'));
+                    if (!line) continue;
+                    const payloadStr = line.slice(5).trim();
+                    try {
+                        const data = JSON.parse(payloadStr);
+                        if (data.token) {
+                            setMessages((prev) => {
+                                const updated = [...prev];
+                                const last = updated[updated.length - 1];
+                                if (last && last.role === 'assistant') {
+                                    updated[updated.length - 1] = {
+                                        ...last,
+                                        content: last.content + data.token
+                                    };
+                                }
+                                return updated;
+                            });
+                        }
+                        if (data.done && data.mode) {
+                            setAiMode(data.mode);
+                        }
+                    } catch {
+                        // Ignore malformed SSE chunk
+                    }
+                }
+            }
+        } catch (err) {
+            if (err.name !== 'AbortError') {
+                setMessages((prev) => {
+                    const updated = [...prev];
+                    updated[updated.length - 1] = {
+                        role: 'assistant',
+                        content: '❌ Sorry, I could not process your request. Please try again.'
+                    };
+                    return updated;
+                });
+            }
+        } finally {
+            setMessages((prev) =>
+                prev.map((m, idx) => (idx === prev.length - 1 ? { ...m, isStreaming: false } : m))
+            );
+            setLoading(false);
+            abortRef.current = null;
+            inputRef.current?.focus();
+        }
+    };
+
+    const handleKeyDown = (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    };
 
     return (
         <div className="h-[calc(100vh-var(--topbar-height))]">
@@ -52,28 +150,31 @@ export default function Chat() {
                             <Sparkles size={20} className="text-white" />
                         </div>
                         <div>
-                            <h1 className="font-semibold text-sm font-display" style={{ color: 'var(--color-text)' }}>AI Tutor</h1>
-                            <p className="text-xs" style={{ color: 'var(--color-text-dim)' }}>Powered by OpenRouter AI</p>
+                            <div className="flex items-center gap-2">
+                                <h1 className="font-semibold text-sm font-display" style={{ color: 'var(--color-text)' }}>AI Tutor</h1>
+                                {aiMode && (
+                                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${aiMode === 'live' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'}`}>
+                                        {aiMode === 'live' ? 'Live SSE' : 'Demo Mode'}
+                                    </span>
+                                )}
+                            </div>
+                            <p className="text-xs" style={{ color: 'var(--color-text-dim)' }}>Multi-turn Streaming Tutor • OpenRouter AI</p>
                         </div>
                     </div>
-                    <button onClick={() => setMessages([messages[0]])} className="p-2.5 rounded-xl text-red-400/60 hover:text-red-400 hover:bg-red-400/10 transition-all" title="Clear chat">
+                    <button
+                        onClick={() => { stopStreaming(); setMessages([WELCOME_MSG]); }}
+                        className="p-2.5 rounded-xl text-red-400/60 hover:text-red-400 hover:bg-red-400/10 transition-all"
+                        title="Clear chat"
+                    >
                         <Trash2 size={16} />
                     </button>
                 </div>
 
                 {/* Messages */}
                 <div className="flex-1 overflow-y-auto px-4 py-5 space-y-4">
-                    {messages.map((msg, i) => <ChatMessage key={i} role={msg.role} content={msg.content} />)}
-                    {loading && (
-                        <div className="flex gap-3">
-                            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-sm font-bold text-white flex-shrink-0 shadow-lg" style={{ boxShadow: '0 4px 12px rgba(6,182,212,0.2)' }}>AI</div>
-                            <div className="px-5 py-4 rounded-2xl rounded-tl-sm" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
-                                <div className="flex items-center gap-1.5">
-                                    <div className="typing-dot" /><div className="typing-dot" /><div className="typing-dot" />
-                                </div>
-                            </div>
-                        </div>
-                    )}
+                    {messages.map((msg, i) => (
+                        <ChatMessage key={i} role={msg.role} content={msg.content} isStreaming={msg.isStreaming} />
+                    ))}
                     <div ref={messagesEndRef} />
                 </div>
 
@@ -85,9 +186,12 @@ export default function Chat() {
                         </div>
                         <div className="flex flex-wrap gap-2">
                             {quickPrompts.map((p, i) => (
-                                <button key={i} onClick={() => sendMessage(p)}
+                                <button
+                                    key={i}
+                                    onClick={() => sendMessage(p)}
                                     className="text-xs px-4 py-2 rounded-full transition-all duration-200 hover:scale-105 gradient-border"
-                                    style={{ background: 'var(--color-surface-light)', color: 'var(--color-text-muted)' }}>
+                                    style={{ background: 'var(--color-surface-light)', color: 'var(--color-text-muted)' }}
+                                >
                                     {p}
                                 </button>
                             ))}
@@ -98,14 +202,33 @@ export default function Chat() {
                 {/* Input */}
                 <div className="p-3">
                     <div className="bento-card flex items-end gap-2 p-3" style={{ borderRadius: '18px' }}>
-                        <textarea ref={inputRef} value={input} onChange={e => setInput(e.target.value)} onKeyDown={handleKeyDown}
-                            rows={1} placeholder="Ask your AI tutor anything..."
+                        <textarea
+                            ref={inputRef}
+                            value={input}
+                            onChange={(e) => setInput(e.target.value)}
+                            onKeyDown={handleKeyDown}
+                            rows={1}
+                            placeholder="Ask your AI tutor anything..."
                             className="flex-1 bg-transparent border-0 outline-none resize-none text-sm py-2 px-2"
-                            style={{ color: 'var(--color-text-secondary)', maxHeight: '120px' }} />
-                        <button onClick={() => sendMessage()} disabled={!input.trim() || loading}
-                            className="btn-primary p-3 rounded-xl disabled:opacity-30 flex-shrink-0">
-                            <Send size={16} />
-                        </button>
+                            style={{ color: 'var(--color-text-secondary)', maxHeight: '120px' }}
+                        />
+                        {loading ? (
+                            <button
+                                onClick={stopStreaming}
+                                className="btn-secondary p-3 rounded-xl flex-shrink-0 text-red-400"
+                                title="Stop generating"
+                            >
+                                <Square size={16} />
+                            </button>
+                        ) : (
+                            <button
+                                onClick={() => sendMessage()}
+                                disabled={!input.trim()}
+                                className="btn-primary p-3 rounded-xl disabled:opacity-30 flex-shrink-0"
+                            >
+                                <Send size={16} />
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>

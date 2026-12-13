@@ -110,7 +110,7 @@ export default function Dashboard() {
                 <div className="grid lg:grid-cols-3 gap-6">
                     <div className="bento-card p-6">
                         <h2 className="text-base font-semibold font-display mb-4" style={{ color: 'var(--color-text-secondary)' }}>Your Progress</h2>
-                        <ProgressChart completed={stats.completed || 0} total={9} />
+                        <ProgressChart completed={stats.completed || 0} total={stats.totalCurriculumLessons || 9} />
                         <Link to="/progress" className="flex items-center justify-center gap-2 text-sm mt-4 transition-colors" style={{ color: 'var(--color-primary-light)' }}>
                             View Details <ArrowRight size={14} />
                         </Link>

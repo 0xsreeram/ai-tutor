@@ -10,4 +10,7 @@ const codeSubmissionSchema = new mongoose.Schema({
     status: { type: String, enum: ['pending', 'reviewed', 'passed', 'failed'], default: 'pending' }
 }, { timestamps: true });
 
+codeSubmissionSchema.index({ userId: 1, createdAt: -1 });
+codeSubmissionSchema.index({ exerciseId: 1 });
+
 module.exports = mongoose.model('CodeSubmission', codeSubmissionSchema);

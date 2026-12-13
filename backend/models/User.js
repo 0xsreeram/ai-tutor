@@ -35,4 +35,6 @@ const userSchema = new mongoose.Schema({
     totalXP: { type: Number, default: 0 }
 }, { timestamps: true });
 
+userSchema.index({ 'preferences.showOnLeaderboard': 1, totalXP: -1 });
+
 module.exports = mongoose.model('User', userSchema);

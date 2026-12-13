@@ -21,4 +21,7 @@ const lessonSchema = new mongoose.Schema({
     tags: [String]
 }, { timestamps: true });
 
+lessonSchema.index({ topic: 1, order: 1 });
+lessonSchema.index({ difficulty: 1 });
+
 module.exports = mongoose.model('Lesson', lessonSchema);

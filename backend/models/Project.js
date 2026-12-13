@@ -12,7 +12,11 @@ const projectSchema = new mongoose.Schema({
     learningOutcomes: [String],
     starterCode: { type: String, default: '' },
     codeExplanation: { type: String, default: '' },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     isAiGenerated: { type: Boolean, default: false }
 }, { timestamps: true });
+
+projectSchema.index({ topic: 1, difficulty: 1 });
+projectSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model('Project', projectSchema);

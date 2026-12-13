@@ -77,7 +77,7 @@ export default function Progress() {
                 <div className="grid lg:grid-cols-3 gap-6">
                     <div className="bento-card p-6 flex flex-col items-center justify-center">
                         <h2 className="text-base font-semibold font-display mb-4" style={{ color: 'var(--color-text-secondary)' }}>Overall Completion</h2>
-                        <ProgressChart completed={stats.completed || 0} total={9} />
+                        <ProgressChart completed={stats.completed || 0} total={stats.totalCurriculumLessons || 9} />
                     </div>
 
                     <div className="lg:col-span-2 bento-card p-6">
